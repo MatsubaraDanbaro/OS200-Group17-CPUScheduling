@@ -131,3 +131,49 @@ def run_sjf(processes: List[Process]) -> SimulationResult:
         current_time = end_time
 
     return _build_metrics("SJF (Non-Preemptive)", processes, completion_times, first_run_times, gantt_events)
+
+def run_srtf(processes: List[Process]) -> SimulationResult:
+    """Shortest Remaining Time First (Preemptive SJF) with contiguous Gantt merging."""
+    procs = copy.deepcopy(processes)
+    n = len(procs)
+    completed = 0
+    current_time = 0
+
+    raw_events: List[GanttEvent] = []
+    completion_times: Dict[str, int] = {}
+    first_run_times: Dict[str, int] = {}
+
+    while completed < n:
+        ready_queue = [
+            p for p in procs
+            if p.arrival_time <= current_time and p.remaining_time > 0
+        ]
+
+        if not ready_queue:
+            raw_events.append(GanttEvent(pid="IDLE", start=current_time, end=current_time + 1))
+            current_time += 1
+            continue
+
+        # Pick process with smallest remaining time (tie-break by arrival time)
+        chosen = min(ready_queue, key=lambda p: (p.remaining_time, p.arrival_time))
+
+        if chosen.pid not in first_run_times:
+            first_run_times[chosen.pid] = current_time
+
+        raw_events.append(GanttEvent(pid=chosen.pid, start=current_time, end=current_time + 1))
+        chosen.remaining_time -= 1
+        current_time += 1
+
+        if chosen.remaining_time == 0:
+            completion_times[chosen.pid] = current_time
+            completed += 1
+
+    # Merge consecutive 1-unit slices belonging to the same PID or IDLE
+    gantt_events: List[GanttEvent] = []
+    for event in raw_events:
+        if gantt_events and gantt_events[-1].pid == event.pid:
+            gantt_events[-1].end = event.end
+        else:
+            gantt_events.append(event)
+
+    return _build_metrics("SRTF (Preemptive)", processes, completion_times, first_run_times, gantt_events)
