@@ -89,3 +89,45 @@ def run_fcfs(processes: List[Process]) -> SimulationResult:
         current_time = end_time
 
     return _build_metrics("FCFS", processes, completion_times, first_run_times, gantt_events)
+
+def run_sjf(processes: List[Process]) -> SimulationResult:
+    """Shortest Job First (Non-Preemptive) with CPU idle handling."""
+    procs = copy.deepcopy(processes)
+    n = len(procs)
+    completed = 0
+    current_time = 0
+    is_completed = {p.pid: False for p in procs}
+
+    gantt_events: List[GanttEvent] = []
+    completion_times: Dict[str, int] = {}
+    first_run_times: Dict[str, int] = {}
+
+    while completed < n:
+        # Filter processes that have arrived and are not yet completed
+        ready_queue = [
+            p for p in procs
+            if p.arrival_time <= current_time and not is_completed[p.pid]
+        ]
+
+        if not ready_queue:
+            # Advance clock to the next arriving process
+            next_arrival = min(
+                p.arrival_time for p in procs if not is_completed[p.pid]
+            )
+            gantt_events.append(GanttEvent(pid="IDLE", start=current_time, end=next_arrival))
+            current_time = next_arrival
+            continue
+
+        # Pick process with shortest burst time (tie-break by arrival time)
+        chosen = min(ready_queue, key=lambda p: (p.burst_time, p.arrival_time))
+
+        first_run_times[chosen.pid] = current_time
+        end_time = current_time + chosen.burst_time
+        gantt_events.append(GanttEvent(pid=chosen.pid, start=current_time, end=end_time))
+
+        completion_times[chosen.pid] = end_time
+        is_completed[chosen.pid] = True
+        completed += 1
+        current_time = end_time
+
+    return _build_metrics("SJF (Non-Preemptive)", processes, completion_times, first_run_times, gantt_events)
