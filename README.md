@@ -1,3 +1,4 @@
+<<<<<<< Updated upstream
 # OS200-Group17-CPUScheduling
 
 # CPU Scheduling Algorithms Simulator
@@ -19,3 +20,7 @@ An interactive Python and Streamlit simulator that models classical and multi-le
 1. **Install dependencies:**
    ```bash
    pip install -r requirements.txt
+=======
+
+# OS200-Group17-CPUScheduling
+>>>>>>> Stashed changes
