@@ -10,27 +10,36 @@ import numpy as np
 from src.models import SimulationResult
 
 
+def _get_event_bounds(event):
+    start = getattr(event, "start", getattr(event, "start_time", 0))
+    end = getattr(event, "end", getattr(event, "end_time", None))
+    if end is None:
+        end = start + getattr(event, "duration", 0)
+    return start, end
+
+
 def plot_gantt_chart(result: SimulationResult) -> plt.Figure:
     """
-    Renders a horizontal Gantt chart from a SimulationResult's gantt_chart events.
+    Renders a horizontal Gantt chart from a SimulationResult's Gantt events.
     Distinct colors are assigned to each PID, with light gray for IDLE and dark slate for CS.
     """
     fig, ax = plt.subplots(figsize=(11, 2.8))
 
-    events = result.gantt_chart
+    events = getattr(result, "gantt_events", getattr(result, "events", getattr(result, "timeline", [])))
     if not events:
         ax.text(0.5, 0.5, "No execution events recorded.", ha="center", va="center")
         return fig
 
-    # Collect unique process IDs (excluding IDLE and CS) for consistent color mapping
     unique_pids = sorted({e.pid for e in events if e.pid not in ("IDLE", "CS")})
     cmap = plt.get_cmap("tab10")
     pid_colors = {pid: cmap(i % 10) for i, pid in enumerate(unique_pids)}
     pid_colors["IDLE"] = "#E0E0E0"
     pid_colors["CS"] = "#37474F"
 
-    for event in events:
-        duration = event.end_time - event.start_time
+    bounds = [_get_event_bounds(e) for e in events]
+
+    for event, (start_t, end_t) in zip(events, bounds):
+        duration = end_t - start_t
         if duration <= 0:
             continue
 
@@ -38,18 +47,17 @@ def plot_gantt_chart(result: SimulationResult) -> plt.Figure:
         ax.barh(
             y=0,
             width=duration,
-            left=event.start_time,
+            left=start_t,
             height=0.55,
             color=color,
             edgecolor="black",
             linewidth=0.8,
         )
 
-        # Label the block if wide enough to remain legible
         text_color = "white" if event.pid == "CS" else "black"
         if duration >= 1:
             ax.text(
-                x=event.start_time + duration / 2,
+                x=start_t + duration / 2,
                 y=0,
                 s=event.pid,
                 ha="center",
@@ -59,17 +67,15 @@ def plot_gantt_chart(result: SimulationResult) -> plt.Figure:
                 fontweight="bold",
             )
 
-    # Configure axes and tick marks at event boundaries
-    boundary_ticks = sorted({0} | {e.start_time for e in events} | {e.end_time for e in events})
+    boundary_ticks = sorted({0} | {s for s, _ in bounds} | {e for _, e in bounds})
     ax.set_xticks(boundary_ticks)
     ax.set_yticks([])
-    ax.set_xlim(0, max(e.end_time for e in events))
+    ax.set_xlim(0, max(e for _, e in bounds))
     ax.set_ylim(-0.6, 0.7)
     ax.set_xlabel("Time Units")
     ax.set_title(f"CPU Execution Gantt Chart — {result.algorithm_name}", fontweight="bold", pad=10)
     ax.grid(axis="x", linestyle="--", alpha=0.4)
 
-    # Build legend for PIDs, IDLE, and Context Switch (CS) blocks present in the chart
     present_labels = [pid for pid in unique_pids]
     if any(e.pid == "IDLE" for e in events):
         present_labels.append("IDLE")
